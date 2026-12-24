@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gold Journal</title>
+<style>
+:root{color-scheme:light dark;--bg:#faf8f3;--card:#fff;--ink:#1d1b16;--line:#d8d1bf;--acc:#9a6b00;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#14130f;--card:#1f1d17;--ink:#f1ede2;--line:#403b2e;--acc:#e0ab3a;--on:#16130a}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:560px;padding:14px;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+h1{font-size:20px}h2{font-size:15px;color:var(--acc)}
+button,input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px;width:100%;margin-top:4px}
+label{display:block;font-size:13px;margin-top:10px}
+#grid{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;max-height:190px;overflow:auto}
+#grid button{padding:6px 0;font-size:12px}
+#grid .has{border:2px solid var(--acc)}
+#grid .sel,#save{background:var(--acc);color:var(--on)}
+#msg{text-align:center;min-height:22px}
+</style></head><body>
+<h1>Gold Journal · 180 days</h1>
+<details><summary>Telegram and backup settings</summary>
+<label>Bot token (from @BotFather)<input id="token" type="password" autocomplete="off"></label>
+<label>Chat ID<input id="chat"></label>
+<button id="find">Find my chat ID</button>
+<button id="backup">Download backup</button>
+<label>Restore backup<input id="restore" type="file" accept=".json"></label>
+</details>
+<label>Day 1 date<input type="date" id="start"></label>
+<p id="grid"></p>
+<label>Trade<select id="tr"><option value="1">Trade 1</option><option value="2">Trade 2</option></select></label>
+<div id="f"></div>
+<button id="save">Save and send to Telegram</button>
+<p id="msg" role="status"></p>
+<script>
+const F=[
+"#Before the trade",["Session","NY|LDN|Asian"],["Daily bias","Bullish|Bearish"],["Key zone","1-4h OB|Fractal|Daily H/L area"],["News","Yes|No"],["Sleep","4h|5h|6h|7h|8h|9h|10h"],["Feelings before","a"],
+"#The trade",["Entry time","time"],["Execution timeframe","1m|5m|15m"],["Buy or sell","Buy|Sell"],["Entry confirmation","a"],["What I saw / idea","a"],["Entry price","number"],["Stop loss","number"],["Take profit","number"],["Risk %","number"],["Lot size","number"],["RR","text"],
+"#During",["Moved to BE: when","text"],["Moved to BE: why","a"],["Partial at 1:2","Yes|No"],["Feelings during","a"],["Time held","text"],
+"#After",["Result","Win|Loss|BE"],["Pips","number"],["Result in R","number"],["Profit or loss ($)","number"],["Feelings after","a"],["Followed rules","Yes|No"],["If no, why?","a"],["Mistakes made","a"],["What to avoid","a"],["Fix for tomorrow","a"],["Setup grade","A+|A|B"],["Screenshot before","file"],["Screenshot after","file"]];
+const $=id=>document.getElementById(id),el=(t,x)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;return e};
+const KEY="goldJournal";
+let db={days:{}},day=1;
+try{db=JSON.parse(localStorage.getItem(KEY))||db}catch(e){}
+function store(){try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch(e){$("msg").textContent="Phone storage failed. Not saved.";return false}}
+for(const x of F){
+ if(typeof x=="string"){$("f").append(el("h2",x.slice(1)));continue}
+ const [n,k]=x,l=el("label",n);let i;
+ if(k.includes("|")){i=el("select");for(const o of ["",...k.split("|")]){const p=el("option",o||"Choose…");p.value=o;i.append(p)}}
+ else if(k=="a")i=el("textarea");
+ else{i=el("input");i.type=k;if(k=="number")i.step="any";if(k=="file")i.accept="image/*"}
+ i.dataset.n=n;l.append(i);$("f").append(l);
+}
+const inputs=[...document.querySelectorAll("[data-n]")];
+const key=()=>day+"-"+$("tr").value;
+function keep(){const v={};for(const i of inputs)if(i.type!="file"&&i.value)v[i.dataset.n]=i.value;if(Object.keys(v).length)db.days[key()]=v;else delete db.days[key()];return store()}
+function fill(){const v=db.days[key()]||{};for(const i of inputs)i.value=i.type=="file"?"":v[i.dataset.n]||""}
+function dateOf(){const d=new Date($("start").value+"T12:00");d.setDate(d.getDate()+day-1);return d.toLocaleDateString("en-CA")}
+function grid(){$("grid").replaceChildren(...Array.from({length:180},(_,k)=>{const n=k+1,b=el("button",n);b.className=(db.days[n+"-1"]||db.days[n+"-2"]?"has ":"")+(n==day?"sel":"");b.onclick=()=>{day=n;$("tr").value="1";fill();grid();$("msg").textContent="Day "+n+" · "+dateOf()};return b}))}
+async function tg(method,body){
+ const r=await fetch(`https://api.telegram.org/bot${db.token}/${method}`,{method:"POST",body});
+ const j=await r.json();if(!j.ok)throw new Error(j.description);return j.result;
+}
+const form=o=>{const f=new FormData();for(const k in o)f.append(k,o[k]);return f};
+$("f").oninput=e=>{if(e.target.type!="file")keep()};
+$("f").onchange=()=>grid();
+$("tr").onchange=fill;
+$("save").onclick=async()=>{
+ if(!keep())return;grid();
+ const v=db.days[key()];
+ if(!v){$("msg").textContent="Fill in something first.";return}
+ if(!db.token||!db.chat){$("msg").textContent="Saved on phone. Add Telegram settings to send it.";return}
+ const title=`Day ${day} · ${dateOf()} · Trade ${$("tr").value}`;
+ const text=title+"\n\n"+Object.entries(v).map(([k,x])=>k+": "+x).join("\n");
+ const pics=inputs.filter(i=>i.type=="file"&&i.files[0]).map(i=>[i,i.files[0],title+" · "+i.dataset.n]);
+ $("save").disabled=true;$("msg").textContent="Sending…";
+ try{
+  for(let p=0;p<text.length;p+=4000)await tg("sendMessage",form({chat_id:db.chat,text:text.slice(p,p+4000)}));
+  for(const [i,file,caption] of pics){await tg("sendPhoto",form({chat_id:db.chat,photo:file,caption}));i.value=""}
+  $("msg").textContent="Saved and sent ✓";
+ }catch(e){$("msg").textContent="Saved on phone, but sending failed: "+e.message}
+ $("save").disabled=false;
+};
+for(const id of ["token","chat"]){$(id).value=db[id]||"";$(id).onchange=()=>{db[id]=$(id).value.trim();store()}}
+$("find").onclick=async()=>{
+ try{const u=await tg("getUpdates");const m=u.reverse().find(x=>x.message?.chat.type=="private");
+  if(!m)throw new Error("Send your bot a message first, then try again.");
+  db.chat=$("chat").value=String(m.message.chat.id);store();$("msg").textContent="Chat ID found ✓";
+ }catch(e){$("msg").textContent=e.message}
+};
+$("backup").onclick=()=>{const a=el("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({start:db.start,days:db.days})],{type:"application/json"}));a.download="gold-journal-backup.json";a.click()};
+$("restore").onchange=async e=>{
+ try{const j=JSON.parse(await e.target.files[0].text());if(!j.days)throw 0;Object.assign(db.days,j.days);db.start=j.start||db.start;store();$("start").value=db.start;fill();grid();$("msg").textContent="Restored ✓"}
+ catch(x){$("msg").textContent="That file is not a journal backup."}
+};
+if(!db.start){db.start=new Date().toLocaleDateString("en-CA");store()}
+$("start").value=db.start;
+$("start").onchange=()=>{if($("start").value){db.start=$("start").value;store()}};
+fill();grid();
+</script>
+</body></html>

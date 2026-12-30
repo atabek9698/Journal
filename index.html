@@ -20,7 +20,7 @@ img{max-width:100%;border-radius:8px;margin-top:6px}
 #msg{text-align:center;min-height:22px}
 #out{white-space:pre-wrap;font-size:14px}
 </style></head><body>
-<h1>Gold Journal · 180 days</h1>
+<h1>Gold Journal · 365 days</h1>
 <details><summary>Telegram and backup settings</summary>
 <label>Bot token (from @BotFather)<input id="token" type="password" autocomplete="off"></label>
 <label>Chat ID<input id="chat"></label>
@@ -46,7 +46,7 @@ const F=[
 "#During",["Moved to BE: when","text"],["Moved to BE: why","a"],["Partial at 1:2","Yes|No"],["Feelings during","a"],["Time held","text"],
 "#After",["Result","Win|Loss|BE"],["Pips","number"],["Realized PnL (RR)","number"],["Unrealized PnL (RR)","number"],["Profit or loss ($)","number"],["Feelings after","a"],["Followed rules","Yes|No"],["If no, why?","a"],["Main mistake","None|Entered early|Entered late / FOMO|No confirmation|Against bias|Moved stop loss|Risk too big|Closed too early|Revenge trade|Overtrading"],["Mistakes made","a"],["What to avoid","a"],["Fix for tomorrow","a"],["Setup grade","A+|A|B"],["Screenshot before","file"],["Screenshot after","file"]];
 const $=id=>document.getElementById(id),el=(t,x)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;return e};
-const KEY="goldJournal",DAYS=180,R="Realized PnL (RR)";
+const KEY="goldJournal",DAYS=365,R="Realized PnL (RR)";
 let db={days:{}},day=1,notes="";
 try{db=JSON.parse(localStorage.getItem(KEY))||db}catch(e){}
 for(const v of Object.values(db.days))if(v["Result in R"]!=null){v[R]??=v["Result in R"];delete v["Result in R"]}

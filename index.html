@@ -11,11 +11,14 @@ body{margin:0 auto;max-width:560px;padding:14px;background:var(--bg);color:var(-
 h1{font-size:20px}h2{font-size:15px;color:var(--acc)}
 button,input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px;width:100%;margin-top:4px}
 label{display:block;font-size:13px;margin-top:10px}
-#grid{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;max-height:190px;overflow:auto}
+#grid{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;max-height:190px;overflow:auto;position:relative}
 #grid button{padding:6px 0;font-size:12px}
 #grid .has{border:2px solid var(--acc)}
 #grid .sel,#save{background:var(--acc);color:var(--on)}
+.row{display:flex;gap:6px}
+img{max-width:100%;border-radius:8px;margin-top:6px}
 #msg{text-align:center;min-height:22px}
+#out{white-space:pre-wrap;font-size:14px}
 </style></head><body>
 <h1>Gold Journal · 180 days</h1>
 <details><summary>Telegram and backup settings</summary>
@@ -27,35 +30,55 @@ label{display:block;font-size:13px;margin-top:10px}
 </details>
 <label>Day 1 date<input type="date" id="start"></label>
 <p id="grid"></p>
+<h2 id="head"></h2>
 <label>Trade<select id="tr"><option value="1">Trade 1</option><option value="2">Trade 2</option></select></label>
 <div id="f"></div>
 <button id="save">Save and send to Telegram</button>
 <p id="msg" role="status"></p>
+<h2>Analysis</h2>
+<div class="row"><button data-d="7">Weekly</button><button data-d="30">Monthly</button><button data-d="90">3 months</button></div>
+<div id="out"></div>
+<button id="copy" hidden>Copy notes for coach review</button>
 <script>
 const F=[
-"#Before the trade",["Session","NY|LDN|Asian"],["Daily bias","Bullish|Bearish"],["Key zone","1-4h OB|Fractal|Daily H/L area"],["News","Yes|No"],["Sleep","4h|5h|6h|7h|8h|9h|10h"],["Feelings before","a"],
+"#Before the trade",["Session","NY|LDN|Asian"],["Daily bias","Bullish|Bearish"],["Key zone","1-4h OB|Fractal|Daily H/L area|Trend following"],["News","Yes|No"],["Sleep","4h|5h|6h|7h|8h|9h|10h"],["Feelings before","a"],
 "#The trade",["Entry time","time"],["Execution timeframe","1m|5m|15m"],["Buy or sell","Buy|Sell"],["Entry confirmation","a"],["What I saw / idea","a"],["Entry price","number"],["Stop loss","number"],["Take profit","number"],["Risk %","number"],["Lot size","number"],["RR","text"],
 "#During",["Moved to BE: when","text"],["Moved to BE: why","a"],["Partial at 1:2","Yes|No"],["Feelings during","a"],["Time held","text"],
-"#After",["Result","Win|Loss|BE"],["Pips","number"],["Result in R","number"],["Profit or loss ($)","number"],["Feelings after","a"],["Followed rules","Yes|No"],["If no, why?","a"],["Mistakes made","a"],["What to avoid","a"],["Fix for tomorrow","a"],["Setup grade","A+|A|B"],["Screenshot before","file"],["Screenshot after","file"]];
+"#After",["Result","Win|Loss|BE"],["Pips","number"],["Realized PnL (RR)","number"],["Unrealized PnL (RR)","number"],["Profit or loss ($)","number"],["Feelings after","a"],["Followed rules","Yes|No"],["If no, why?","a"],["Main mistake","None|Entered early|Entered late / FOMO|No confirmation|Against bias|Moved stop loss|Risk too big|Closed too early|Revenge trade|Overtrading"],["Mistakes made","a"],["What to avoid","a"],["Fix for tomorrow","a"],["Setup grade","A+|A|B"],["Screenshot before","file"],["Screenshot after","file"]];
 const $=id=>document.getElementById(id),el=(t,x)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;return e};
-const KEY="goldJournal";
-let db={days:{}},day=1;
+const KEY="goldJournal",DAYS=180,R="Realized PnL (RR)";
+let db={days:{}},day=1,notes="";
 try{db=JSON.parse(localStorage.getItem(KEY))||db}catch(e){}
+for(const v of Object.values(db.days))if(v["Result in R"]!=null){v[R]??=v["Result in R"];delete v["Result in R"]}
 function store(){try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch(e){$("msg").textContent="Phone storage failed. Not saved.";return false}}
+const idb=new Promise((ok,no)=>{const q=indexedDB.open("goldPics",1);q.onupgradeneeded=()=>q.result.createObjectStore("p");q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+async function pic(k,val){const d=await idb;return new Promise((ok,no)=>{const t=d.transaction("p",val?"readwrite":"readonly"),s=t.objectStore("p"),q=val?s.put(val,k):s.get(k);t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)})}
 for(const x of F){
  if(typeof x=="string"){$("f").append(el("h2",x.slice(1)));continue}
  const [n,k]=x,l=el("label",n);let i;
  if(k.includes("|")){i=el("select");for(const o of ["",...k.split("|")]){const p=el("option",o||"Choose…");p.value=o;i.append(p)}}
  else if(k=="a")i=el("textarea");
- else{i=el("input");i.type=k;if(k=="number")i.step="any";if(k=="file")i.accept="image/*"}
- i.dataset.n=n;l.append(i);$("f").append(l);
+ else{i=el("input");i.type=k;if(k=="number")i.step="any";if(k=="file"){i.accept="image/*";i.multiple=true}}
+ i.dataset.n=n;l.append(i);$("f").append(l);if(k=="file")$("f").append(el("div"));
 }
-const inputs=[...document.querySelectorAll("[data-n]")];
+const inputs=[...document.querySelectorAll("[data-n]")],files=inputs.filter(i=>i.type=="file");
 const key=()=>day+"-"+$("tr").value;
+const pkey=(k,i)=>k+"|"+i.dataset.n;
 function keep(){const v={};for(const i of inputs)if(i.type!="file"&&i.value)v[i.dataset.n]=i.value;if(Object.keys(v).length)db.days[key()]=v;else delete db.days[key()];return store()}
-function fill(){const v=db.days[key()]||{};for(const i of inputs)i.value=i.type=="file"?"":v[i.dataset.n]||""}
-function dateOf(){const d=new Date($("start").value+"T12:00");d.setDate(d.getDate()+day-1);return d.toLocaleDateString("en-CA")}
-function grid(){$("grid").replaceChildren(...Array.from({length:180},(_,k)=>{const n=k+1,b=el("button",n);b.className=(db.days[n+"-1"]||db.days[n+"-2"]?"has ":"")+(n==day?"sel":"");b.onclick=()=>{day=n;$("tr").value="1";fill();grid();$("msg").textContent="Day "+n+" · "+dateOf()};return b}))}
+async function showPics(i){
+ const k=key(),list=await pic(pkey(k,i))||[];if(k!=key())return;
+ const box=i.parentElement.nextSibling;
+ box.replaceChildren(...list.flatMap((p,n)=>{const m=el("img"),b=el("button","Remove picture "+(n+1));m.src=URL.createObjectURL(p.blob);m.onload=()=>URL.revokeObjectURL(m.src);b.onclick=async()=>{list.splice(n,1);await pic(pkey(k,i),list);showPics(i)};return[m,b]}));
+}
+for(const i of files)i.onchange=async()=>{
+ const k=key(),added=[...i.files];i.value="";
+ try{const list=await pic(pkey(k,i))||[];for(const blob of added)if(list.length<10)list.push({blob,sent:false});
+  await pic(pkey(k,i),list);$("msg").textContent=list.length+" picture(s) saved (max 10)";showPics(i)}
+ catch(e){$("msg").textContent="Pictures not saved: phone storage failed."}
+};
+function fill(){const v=db.days[key()]||{};for(const i of inputs)if(i.type!="file")i.value=v[i.dataset.n]||"";for(const i of files){i.value="";i.parentElement.nextSibling.replaceChildren();showPics(i).catch(()=>{})}$("head").textContent="Day "+day+" · "+dateOf(day)}
+function dateOf(n){const d=new Date($("start").value+"T12:00");d.setDate(d.getDate()+n-1);return d.toLocaleDateString("en-CA")}
+function grid(){$("grid").replaceChildren(...Array.from({length:DAYS},(_,k)=>{const n=k+1,b=el("button",n);b.className=(db.days[n+"-1"]||db.days[n+"-2"]?"has ":"")+(n==day?"sel":"");b.onclick=()=>{day=n;$("tr").value="1";fill();grid();$("msg").textContent=""};return b}))}
 async function tg(method,body){
  const r=await fetch(`https://api.telegram.org/bot${db.token}/${method}`,{method:"POST",body});
  const j=await r.json();if(!j.ok)throw new Error(j.description);return j.result;
@@ -66,20 +89,47 @@ $("f").onchange=()=>grid();
 $("tr").onchange=fill;
 $("save").onclick=async()=>{
  if(!keep())return;grid();
- const v=db.days[key()];
+ const k=key(),v=db.days[k];
  if(!v){$("msg").textContent="Fill in something first.";return}
  if(!db.token||!db.chat){$("msg").textContent="Saved on phone. Add Telegram settings to send it.";return}
- const title=`Day ${day} · ${dateOf()} · Trade ${$("tr").value}`;
- const text=title+"\n\n"+Object.entries(v).map(([k,x])=>k+": "+x).join("\n");
- const pics=inputs.filter(i=>i.type=="file"&&i.files[0]).map(i=>[i,i.files[0],title+" · "+i.dataset.n]);
+ const title=`Day ${day} · ${dateOf(day)} · Trade ${$("tr").value}`;
+ const text=title+"\n\n"+Object.entries(v).map(([n,x])=>n+": "+x).join("\n");
  $("save").disabled=true;$("msg").textContent="Sending…";
  try{
   for(let p=0;p<text.length;p+=4000)await tg("sendMessage",form({chat_id:db.chat,text:text.slice(p,p+4000)}));
-  for(const [i,file,caption] of pics){await tg("sendPhoto",form({chat_id:db.chat,photo:file,caption}));i.value=""}
+  for(const i of files){const list=await pic(pkey(k,i))||[];
+   for(const p of list)if(!p.sent){await tg("sendPhoto",form({chat_id:db.chat,photo:p.blob,caption:title+" · "+i.dataset.n}));p.sent=true;await pic(pkey(k,i),list)}}
   $("msg").textContent="Saved and sent ✓";
  }catch(e){$("msg").textContent="Saved on phone, but sending failed: "+e.message}
  $("save").disabled=false;
 };
+function analyze(days){
+ const all=Object.entries(db.days).map(([k,v])=>{const [d,t]=k.split("-").map(Number);return{d,t,v,date:dateOf(d)}}).sort((a,b)=>a.d-b.d||a.t-b.t);
+ const end=[new Date().toLocaleDateString("en-CA"),...all.map(x=>x.date)].sort().pop();
+ const c=new Date(end+"T12:00");c.setDate(c.getDate()-days+1);const from=c.toLocaleDateString("en-CA");
+ const list=all.filter(x=>x.date>=from),done=list.map(x=>x.v).filter(v=>v.Result);
+ const sum=(a,n)=>+a.reduce((s,v)=>s+(+v[n]||0),0).toFixed(2),line=a=>`${a.length} trades, ${Math.round(100*a.filter(v=>v.Result=="Win").length/a.length)}% wins, ${sum(a,R)} R`;
+ let s=`${from} to ${end}\n`;
+ if(!done.length)s+="No trades with a Result in this period.";
+ else{
+  s+=line(done)+`, unrealized ${sum(done,"Unrealized PnL (RR)")} R\n`;
+  if(done.length<20)s+="Under 20 trades: early hints only.\n";
+  for(const n of ["Session","Key zone","Daily bias","Setup grade","Sleep","Followed rules","Main mistake"]){
+   const vals=[...new Set(done.map(v=>v[n]).filter(x=>x&&x!="None"))];if(!vals.length)continue;
+   s+=`\n${n}\n`+vals.map(x=>[x,done.filter(v=>v[n]==x)]).sort((a,b)=>b[1].length-a[1].length).map(([x,a])=>`• ${x}: ${line(a)}`).join("\n")+"\n";
+  }
+  for(const n of ["Mistakes made","What to avoid"]){
+   const m={};for(const v of done)for(const p of (v[n]||"").toLowerCase().split(/[\n.,;]+/))if(p.trim())m[p.trim()]=(m[p.trim()]||0)+1;
+   const top=Object.entries(m).filter(x=>x[1]>1).sort((a,b)=>b[1]-a[1]).slice(0,5);
+   if(top.length)s+=`\nRepeated in "${n}"\n`+top.map(([p,c])=>`• ${p} (${c}×)`).join("\n")+"\n";
+  }
+ }
+ $("out").textContent=s;
+ notes="Review my XAUUSD trading journal. Read every note. In simple English give: repeated mistakes and bad habits with dates and my words; things I said I would avoid but did again; what I do well; 3 rules for the next period.\n\n"+list.map(x=>x.date+" trade "+x.t+" | "+Object.entries(x.v).map(([n,y])=>n+": "+y).join(" | ")).join("\n");
+ $("copy").hidden=!list.length;
+}
+for(const b of document.querySelectorAll("[data-d]"))b.onclick=()=>analyze(+b.dataset.d);
+$("copy").onclick=async()=>{try{await navigator.clipboard.writeText(notes);$("msg").textContent="Copied. Paste it into Claude."}catch(e){$("msg").textContent="Could not copy."}};
 for(const id of ["token","chat"]){$(id).value=db[id]||"";$(id).onchange=()=>{db[id]=$(id).value.trim();store()}}
 $("find").onclick=async()=>{
  try{const u=await tg("getUpdates");const m=u.reverse().find(x=>x.message?.chat.type=="private");
@@ -94,7 +144,11 @@ $("restore").onchange=async e=>{
 };
 if(!db.start){db.start=new Date().toLocaleDateString("en-CA");store()}
 $("start").value=db.start;
-$("start").onchange=()=>{if($("start").value){db.start=$("start").value;store()}};
+$("start").onchange=()=>{if($("start").value){db.start=$("start").value;store();fill()}};
+// Open on the day after the last finished one; stay if it has no Result yet
+const used=Object.keys(db.days).map(k=>parseInt(k)),last=Math.max(0,...used);
+if(last){const done=["-1","-2"].some(t=>db.days[last+t]?.Result);day=Math.min(done?last+1:last,DAYS)}
 fill();grid();
+const s=$("grid").children[day-1];$("grid").scrollTop=s.offsetTop-40;
 </script>
 </body></html>
